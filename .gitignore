@@ -1,0 +1,16 @@
+**/target/
+**/node_modules/
+**/dist/
+**/.env
+**/.env.*
+!**/.env.example
+.data/
+.local/
+.work/
+*.log
+.idea/
+*.iml
+*.tsbuildinfo
+release/*.jar
+.DS_Store
+

@@ -1,0 +1,104 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import {
+  BookOpen,
+  MessageSquare,
+  Bookmark,
+  MessageCircle,
+  LayoutDashboard,
+  Files,
+  ListChecks,
+  Users,
+  Settings2,
+  ScrollText,
+  LogOut,
+  UserRound,
+  Layers3,
+} from 'lucide-vue-next';
+import { auth, roleLabel } from './auth';
+import { report } from './utils';
+
+const route = useRoute();
+const router = useRouter();
+const publicPage = computed(() => route.meta.public);
+const links = computed(() =>
+  auth.isAdmin.value
+    ? [
+        { to: '/admin/overview', text: '数据总览', icon: LayoutDashboard },
+        { to: '/admin/knowledge', text: '知识管理', icon: Files },
+        { to: '/admin/feedback', text: '反馈纠错', icon: MessageCircle },
+        { to: '/admin/tasks', text: '索引任务', icon: ListChecks },
+        { to: '/admin/users', text: '账号管理', icon: Users },
+        ...(auth.isSuperAdmin.value
+          ? [
+              { to: '/admin/settings', text: '模型配置', icon: Settings2 },
+              { to: '/admin/logs', text: '操作日志', icon: ScrollText },
+            ]
+          : []),
+        { to: '/chat', text: '智能问答', icon: MessageSquare },
+        { to: '/favorites', text: '我的收藏', icon: Bookmark },
+      ]
+    : [
+        { to: '/chat', text: '智能问答', icon: MessageSquare },
+        { to: '/knowledge', text: '知识库', icon: BookOpen },
+        { to: '/favorites', text: '我的收藏', icon: Bookmark },
+        { to: '/feedback', text: '我的反馈', icon: MessageCircle },
+      ],
+);
+
+async function logout() {
+  try {
+    await auth.logout();
+  } catch (error) {
+    report(error);
+  }
+  await router.replace('/login');
+}
+</script>
+
+<template>
+  <RouterView v-if="publicPage" />
+  <div v-else class="app-shell">
+    <aside class="app-sidebar">
+      <RouterLink to="/" class="brand" aria-label="智能问答管理系统" title="智能问答管理系统">
+        <span class="brand-icon"><Layers3 :size="21" /></span>
+        <span class="brand-label">智能问答管理系统</span>
+      </RouterLink>
+      <div class="nav-caption">{{ auth.isAdmin.value ? '工作空间' : '个人空间' }}</div>
+      <nav class="side-nav" aria-label="主导航">
+        <RouterLink v-for="link in links" :key="link.to" :to="link.to">
+          <component :is="link.icon" :size="18" />
+          <span>{{ link.text }}</span>
+        </RouterLink>
+      </nav>
+      <div class="sidebar-bottom">
+        <RouterLink to="/profile" class="account-card">
+          <span class="avatar">{{ auth.user.value?.displayName?.slice(0, 1) || 'U' }}</span>
+          <span class="account-text">
+            <strong>{{ auth.user.value?.displayName }}</strong>
+            <small>{{ roleLabel(auth.user.value?.role) }}</small>
+          </span>
+          <UserRound :size="16" />
+        </RouterLink>
+        <button class="logout-button" @click="logout">
+          <LogOut :size="16" />
+          退出登录
+        </button>
+      </div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <div>
+          <span class="breadcrumb">工作空间</span>
+          <span class="breadcrumb-divider">/</span>
+          <strong>{{ route.meta.title }}</strong>
+        </div>
+        <span class="role-pill">{{ roleLabel(auth.user.value?.role) }}</span>
+      </header>
+      <main class="workspace-body" :class="{ 'chat-body': route.path === '/chat' }">
+        <RouterView />
+      </main>
+    </div>
+  </div>
+</template>

@@ -1,0 +1,36 @@
+server:
+  port: ${SERVER_PORT:8088}
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  error:
+    include-message: never
+spring:
+  application:
+    name: 智能问答管理系统
+  datasource:
+    url: ${DB_URL:jdbc:mysql://127.0.0.1:3306/ragsystem12?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
+    username: ${DB_USERNAME:ragsystem12}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 10
+  flyway:
+    enabled: true
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 55MB
+  jackson:
+    time-zone: Asia/Shanghai
+rag:
+  data-dir: ${RAG_DATA_DIR:./.data/mysql}
+  seed: ${RAG_SEED:true}
+  ai:
+    chat-base-url: ${RAG_CHAT_BASE_URL:}
+    chat-model: ${RAG_CHAT_MODEL:qwen-plus}
+    chat-api-key: ${RAG_CHAT_API_KEY:}
+    embedding-base-url: ${RAG_EMBEDDING_BASE_URL:}
+    embedding-model: ${RAG_EMBEDDING_MODEL:text-embedding-v4}
+    embedding-api-key: ${RAG_EMBEDDING_API_KEY:}
+    embedding-dimensions: ${RAG_EMBEDDING_DIMENSIONS:1024}
+logging:
+  level:
+    org.apache.tika: WARN
