@@ -33,7 +33,7 @@
    powershell -ExecutionPolicy Bypass -File .\build.ps1
    ```
 
-4. **启动演示**。在同一目录运行下面的命令。等终端出现 `Started RagSystem12Application`，打开[本机演示页面](http://127.0.0.1:8088)。
+4. **启动演示**。在同一目录运行下面的命令。终端出现 `Started RagSystem12Application` 后，再等几秒让首次教学资料初始化完成，打开[本机演示页面](http://127.0.0.1:8088)。
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\start.ps1 -Demo
