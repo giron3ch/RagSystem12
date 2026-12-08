@@ -1,93 +1,153 @@
 # 智能问答管理系统
 
-基于 Java 和 Vue 的智能问答管理系统，项目目录为 `RagSystem12`。支持文档处理与发布、混合检索、来源引用、多轮问答、反馈纠错、账号权限和统计分析。
+这是软件工程课程的 Java + Vue 项目。管理员把资料整理成可检索的知识库，组员可以提问、核对引用原文，也可以接入大模型生成回答。设计依据和课堂串讲见[需求分析](requirements/需求分析.docx)与[项目说明](项目说明.md)。
 
-开发依据：[需求分析.docx](requirements/需求分析.docx)。
+## 组员只想看功能（Windows）
 
-课堂讲稿、演示步骤和 RAG 源码入口见 [项目说明.md](项目说明.md)。
+1. 安装 **JDK 21**，下载并完整解压 [课堂演示包 RagSystem12-demo.zip](https://github.com/giron3ch/RagSystem12/releases/download/classroom-demo-1/RagSystem12-demo.zip)。演示包已经把 Vue 页面和 Java 后端打包好了。
+2. 打开能看到 `start.ps1` 和 `release` 的文件夹，在资源管理器地址栏输入 `powershell` 并回车。运行下面的命令，等首次启动完成，打开[本机演示页面](http://127.0.0.1:8088)。
 
-## 直接运行
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\start.ps1 -Demo
+   ```
 
-安装 **JDK 21**，在项目根目录打开 PowerShell：
+3. 用 `student` / `Student@123` 登录。体验切分和检索，可直接看下方**路线 A**。想让模型生成回答，再按**路线 B** 配置。结束时按 `Ctrl+C`，下次在同一文件夹执行同一条启动命令。
 
-从 GitHub 克隆源码时，先按下方“开发与构建”安装 Maven 和 Node.js，并运行一次 `.\build.ps1` 生成演示包。已有 `release/RagSystem12.jar` 的本地交付目录可以直接启动。
+## 如果下载的是 Code → Download ZIP 源码（Windows）
 
-```powershell
-.\start.ps1 -Demo
-```
+只想看功能的同学，做到“路线 A”即可。演示模式自带网页、H2 文件数据库和 Lucene 检索，从下载到提问都可以不填 API Key，也不用安装 MySQL 或 Docker。
 
-访问 http://127.0.0.1:8088 。演示包包含 Vue 页面，`-Demo` 使用项目内的 H2 文件数据库，无需先安装 MySQL。关闭终端或按 `Ctrl+C` 停止。若本机限制 PowerShell 脚本执行，可使用 `powershell -ExecutionPolicy Bypass -File .\start.ps1 -Demo`。
+1. 在仓库首页点 **Code → Download ZIP**，解压全部文件。打开能同时看见 `build.ps1`、`start.ps1`、`backend`、`frontend` 的那层目录。[直接下载源码 ZIP](https://github.com/giron3ch/RagSystem12/archive/refs/heads/main.zip)
+2. 安装 **JDK 21、Maven 3.9.x、Node.js 22.12 或更高版本**（npm 随 Node.js 安装）。在上述目录的资源管理器地址栏输入 `powershell`，按回车。依次执行下列命令，确认都能显示版本，且 Maven 使用 Java 21。
 
-首次启动创建三个账号和三份教学知识资料；后续启动保留已有数据。
+   ```powershell
+   java -version
+   mvn -v
+   node -v
+   npm.cmd -v
+   ```
 
-| 角色 | 用户名 | 密码 |
+3. **构建一次**。保持联网，等待脚本下载依赖、编译网页和后端并完成测试。看到 `Build completed: release/RagSystem12.jar` 后继续。
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\build.ps1
+   ```
+
+4. **启动演示**。在同一目录运行下面的命令。等终端出现 `Started RagSystem12Application`，打开[本机演示页面](http://127.0.0.1:8088)。
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\start.ps1 -Demo
+   ```
+
+演示时保持启动窗口开着，结束后按 `Ctrl+C`。**下次只需执行第 4 步**，同一项目目录下的文档和会话会保留在 `.data/demo`。如果拿到的是已含 `release/RagSystem12.jar` 和启动脚本的交付目录，安装 JDK 21 后即可从第 4 步开始。
+
+| 想体验的功能 | 演示账号 | 密码 |
 | --- | --- | --- |
-| 普通用户 | student | Student@123 |
-| 管理员 | admin | Admin@123 |
-| 超级管理员 | root | Root@123 |
+| 提问、看引用、收藏和反馈 | `student` | `Student@123` |
+| 上传文档、查看切分结果、发布版本和处理反馈 | `admin` | `Admin@123` |
+| 管理管理员、查看模型配置和操作日志 | `root` | `Root@123` |
 
-可以先询问“HashMap 是线程安全的吗？”或“RAG 是什么？”。未配置模型时，系统执行真实关键词检索，显示“参考原文”和出处。填写模型配置后启用生成回答；配置嵌入服务并为文档建立新版本索引后，启用语义与关键词混合检索。
+## 路线 A · 文档切分、关键词检索和引用（零密钥）
 
-## 使用 MySQL
+**先查现成的知识。** 用 `student` 登录“智能问答”，在“知识库范围”只勾选 **Java 开发**，问 **“HashMap 是线程安全的吗？”**。命中后回答标为“参考原文”。点击回答下面带编号的文档名，在“来源引用”可以核对版本、位置和原文。首次初始化的三个知识库为 Java 开发、数据库、RAG 技术，共含九篇已发布的教学文档。
 
-推荐开发数据库为 MySQL 8.0 或 8.4。数据库表由 Flyway 在启动时创建。
+下面六份新增资料各有八节。可以在知识管理里读全文，也可以在学生问答里直接提问。旧版演示库使用新版程序和原数据目录启动时会补入新增资料，保留已有文档、修订和会话。
+
+| 选择知识库 | 打开哪份资料 | 可以直接提问 |
+| --- | --- | --- |
+| Java 开发 | [Java 集合选型与顺序去重](backend/src/main/resources/demo/knowledge/java-collections.txt) | 报名名单为什么用 LinkedHashSet 做顺序去重？ |
+| Java 开发 | [Java 线程池与任务取消](backend/src/main/resources/demo/knowledge/java-executors.txt) | Future.cancel(true) 为什么不能保证任务立即停止？ |
+| 数据库 | [MySQL 联合索引与执行计划](backend/src/main/resources/demo/knowledge/mysql-indexes.txt) | 用游标分页翻阅借阅记录时，为什么要保存借出时间和借阅编号？ |
+| 数据库 | [MySQL 库存扣减与事务重试](backend/src/main/resources/demo/knowledge/mysql-transactions.txt) | 库存扣减遇到死锁后，应重试哪一部分？ |
+| RAG 技术 | [RAG 文档切分与证据边界](backend/src/main/resources/demo/knowledge/rag-chunking.txt) | 报修时限和例外条件为什么要放在同一片段？ |
+| RAG 技术 | [RAG 检索评测与引用核验](backend/src/main/resources/demo/knowledge/rag-evaluation.txt) | 两段必需证据只找回一段时，Recall@3 是多少？ |
+
+**再试一次从录入到查到的全过程。** 下面这份两节资料能让你直接看到系统怎样把整篇文档拆成两个可独立检索的片段。
+
+1. 换 `admin` 登录，在 **知识管理 → RAG 技术 → 上传文档 → 文本录入**，标题写“课堂演示资料交接”，把下面的正文原样粘贴，然后点 **保存并处理**。也可以从“上传文件”选择有文字层的 PDF、DOCX 或 UTF-8 TXT，单文件最大 50 MB。
+
+   ```text
+   # 蓝桥柜交接
+   演示结束后，记录员须在周五 16:40 前将纸质签到表放入蓝桥柜第二层，并登记交接时间。
+
+   # 投影设备归还
+   演示设备由当天的主讲人清点，投影遥控器装回黑色收纳袋，再交给设备管理员。
+   ```
+
+2. 文档状态变为 **待发布** 后点击 **查看 → 知识片段**。上面两行以 `#` 开头的标题让系统分出了“蓝桥柜交接”和“投影设备归还”两段。检查正文和片段后点 **发布版本** 并确认。普通用户此时才能检索到新资料。
+3. 换回 `student`，在“智能问答”只勾选 **RAG 技术**，新建会话并问 **“蓝桥柜交接时，签到表几点前放到哪一层？”**。点开“课堂演示资料交接”的引用，在“蓝桥柜交接”片段核对 **周五 16:40 前、第二层**。切分、关键词索引和来源查看都在本机完成。
+
+## 路线 B · 让 AI 根据检索结果回答
+
+**只想让 AI 组织回答，配一个对话模型就够了。** 它可以直接使用路线 A 已经建立的关键词索引。需要按语义检索时，再添加下方的嵌入模型。两者都能沿用 `-Demo` 启动方式。
+
+### 第一步 · 接入对话模型
+
+1. 先按 `Ctrl+C` 停止项目。在项目根目录打开 PowerShell，运行下面两行，用记事本打开本机的 `.env`。将服务商提供的 API 基础地址、模型 ID 和密钥填到对应的三行并保存。保留基础地址中的 `/v1` 等路径前缀，程序会自行追加接口路径。
+
+   ```powershell
+   if (!(Test-Path .env)) { Copy-Item .env.example .env }
+   notepad .env
+   ```
+
+   ```dotenv
+   RAG_CHAT_BASE_URL=https://你的服务域名/v1
+   RAG_CHAT_MODEL=你的对话模型ID
+   RAG_CHAT_API_KEY=你的对话服务密钥
+   ```
+
+2. 再次执行 `powershell -ExecutionPolicy Bypass -File .\start.ps1 -Demo`。用 `student` 登录，仍选 **Java 开发**，新建会话问 **“HashMap 是线程安全的吗？如果多个线程都要更新，应该用什么？”**。现在系统先在本机查资料，再把检索片段与问题交给模型。系统显示模型组织的回答。点击回答下方带编号的来源按钮，可核对原文依据。模型调用按所填密钥所属账户的服务规则计费。
+
+### 可选 · 添加嵌入模型，体验关键词与语义混合检索
+
+1. 停止项目，在同一份 `.env` 中再填下面四项，保存后仍用 `-Demo` 重新启动。嵌入模型把问题和片段转成数值向量，帮助召回意思接近、措辞不同的材料。
+
+   ```dotenv
+   RAG_EMBEDDING_BASE_URL=https://你的服务域名/v1
+   RAG_EMBEDDING_MODEL=你的嵌入模型ID
+   RAG_EMBEDDING_API_KEY=你的嵌入服务密钥
+   RAG_EMBEDDING_DIMENSIONS=1024
+   ```
+
+2. **给要体验的资料建立向量索引。** 用 `admin` 在 **知识管理 → Java 开发** 打开“Java 集合与线程安全”，点 **新建修订**，保留正文，在修改说明里写“建立向量索引”，点 **保存并构建索引**。到“索引任务”查看结果。完成后回到文档，选择新版本，点 **发布版本**。内置教学资料初始使用关键词索引，旧版本存量片段不会因为填了 Key 自动补齐向量。以后的新上传文档会按当时的模型配置建索引。
+3. 用 `student` 选 **Java 开发**，新建会话试问 **“好几个线程同时修改同一张键值表，该选哪种容器？”**。关键词和语义两路一起检索，系统合并排序后取靠前片段。点击引用，检查资料是否真正支持回答。改变嵌入模型或维度后，对需要参与语义检索的文档重复第 2 步。
+
+**接口约定。** 对话服务使用 OpenAI 兼容的 `POST /chat/completions`，非流式返回，等待时可停止生成。嵌入服务使用 `POST /embeddings`，需接受 `input` 数组、`dimensions` 和 `encoding_format=float`，并返回带 `index` 的向量。维度取模型支持且在 1～1024 范围内的值。两个服务可以来自不同提供商。
+
+**配置生效位置。** 启动脚本从项目根目录的 `.env` 读取密钥，只供后端调用。保留密钥在自己的电脑上，分享仓库和安装包时排除 `.env`。`root` 的“模型配置”可以修改地址、模型 ID、检索数量、相似度阈值与切分参数。如果该页面保存过设置，优先使用页面中的相应值；密钥仍从后端环境读取，修改 `.env` 后须重启。
+
+## 开发时使用 MySQL 或分别启动前后端
+
+演示模式使用 H2。开发时可选择 MySQL 8.0 或 8.4，Flyway 会在启动时建表并执行版本迁移。使用附带的 Compose 配置时，在项目根目录执行以下命令。
 
 ```powershell
-Copy-Item .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 docker compose up -d mysql
 .\start.ps1
 ```
 
-上述 Compose 使用本机 `3307` 端口，与 `.env.example` 一致。已有 MySQL 时，创建 `ragsystem12` 数据库和专用用户，修改 `.env` 中的 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 后启动即可。已有数据不会因启动被清空。MySQL 和 H2 使用各自数据库；切换数据库时应同时使用独立的 `RAG_DATA_DIR` 保存该数据库对应的文件与索引。
+Compose 将 MySQL 映射到本机的 `3307` 端口，与 `.env.example` 一致。使用已有 MySQL 时，创建数据库 `ragsystem12` 和专用用户，在 `.env` 填写 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD`。启动脚本为 H2、MySQL 使用独立的数据目录；若自己设置 `RAG_DATA_DIR`，请为每个数据库选用对应的文件与索引目录。
 
-## 配置模型 API
-
-复制 `.env.example` 为 `.env`，填写：
-
-```dotenv
-RAG_CHAT_BASE_URL=https://你的服务地址/v1
-RAG_CHAT_MODEL=你的对话模型
-RAG_CHAT_API_KEY=你的密钥
-RAG_EMBEDDING_BASE_URL=https://你的服务地址/v1
-RAG_EMBEDDING_MODEL=你的嵌入模型
-RAG_EMBEDDING_API_KEY=你的密钥
-RAG_EMBEDDING_DIMENSIONS=1024
-```
-
-后端分别调用 `POST {BASE_URL}/chat/completions` 和 `POST {BASE_URL}/embeddings`，接口使用 OpenAI 兼容 JSON 格式。两个服务可以使用不同提供商和密钥。嵌入接口需要接受 `input` 数组、`dimensions` 和 `encoding_format=float`，返回带 `index` 的浮点向量；所选模型必须支持配置的维度，范围为 1～1024。对话接口使用非流式返回，页面在等待期间显示生成状态并支持停止。
-
-密钥仅保存在后端环境变量中，修改 `.env` 后重启后端。超级管理员的“模型配置”页面可调整地址、模型名称、检索数量、相似度阈值和分块参数；页面保存的设置优先于同名环境配置。设置地址应填写兼容接口的基础路径，包含提供商要求的 `/v1` 等前缀，不附加 `/chat/completions` 或 `/embeddings`。
-
-向量模型或维度变更后，为文档创建修订版本，完成索引并发布。旧版本继续参与关键词检索；只有与当前嵌入配置一致的向量参与语义检索。模型未配置、知识不足、调用失败和用户停止分别记录为不同状态，不计为生成成功。
-
-## 开发与构建
-
-需要 JDK 21、Maven 3.9、Node.js 22.12+ 和 npm。将 `backend/pom.xml` 导入 IntelliJ IDEA，在两个终端分别执行：
+修改源码时，可将 `backend/pom.xml` 导入 IntelliJ IDEA，在项目根目录开两个 PowerShell 窗口，分别运行后端和前端。
 
 ```powershell
-# 终端一：开发后端；去掉 -Demo 即使用 MySQL
+# 窗口一，使用 H2；使用 MySQL 时去掉 -Demo
 .\dev-backend.ps1 -Demo
+```
 
-# 终端二：开发前端
+```powershell
+# 窗口二，启动 Vite
 .\dev-frontend.ps1
 ```
 
-开发页面 http://127.0.0.1:5173 通过 Vite 转发 `/api` 到后端 `8088`。生产构建把 Vue 静态资源打入 Java 可执行包：
+开发页面默认使用 [5173 端口](http://127.0.0.1:5173)，Vite 将 `/api` 转发到后端的 8088 端口。重新运行 `.\build.ps1` 会执行 npm 依赖安装、TypeScript 检查、Vite 构建与 Maven `clean verify`，再将网页打入 `release/RagSystem12.jar`。Maven 仓库配置见 [maven-settings.xml](scripts/maven-settings.xml)。
 
-```powershell
-.\build.ps1
-```
-
-构建依次执行依赖安装、TypeScript 检查、Vite 构建和 Maven `clean verify`，产物为 `release/RagSystem12.jar`。构建脚本使用项目内的 Maven Central 配置；如果网络需要其他仓库，可修改 `scripts/maven-settings.xml`。
-
-仅执行后端测试：
+单独执行后端测试可在项目根目录运行下列命令。测试使用独立的 H2 数据库、临时索引目录和本地模型协议测试服务。
 
 ```powershell
 cd backend
 mvn -B -ntp -s ../scripts/maven-settings.xml -gs ../scripts/maven-settings.xml test
 ```
-
-测试使用独立 H2 和临时索引目录；模型协议测试使用本地 HTTP 测试服务，不调用付费模型。
 
 ## 代码位置
 
@@ -95,14 +155,15 @@ mvn -B -ntp -s ../scripts/maven-settings.xml -gs ../scripts/maven-settings.xml t
 | --- | --- |
 | `backend/src/main/java/com/ragsystem12/auth` | 登录会话、密码与角色权限 |
 | `backend/src/main/java/com/ragsystem12/knowledge` | 上传、解析、分块、异步索引任务、版本发布 |
-| `backend/src/main/java/com/ragsystem12/rag` | Lucene 中文关键词、向量检索、RRF 与模型接口 |
+| `backend/src/main/java/com/ragsystem12/rag` | Lucene 中文关键词、向量检索、RRF 排名融合与模型接口 |
 | `backend/src/main/java/com/ragsystem12/chat` | 会话、上下文、回答、来源与收藏 |
 | `backend/src/main/java/com/ragsystem12/feedback` | 反馈审核与纠错状态流转 |
 | `backend/src/main/java/com/ragsystem12/admin` | 账号、统计、日志与系统管理 |
+| `backend/src/main/resources/demo/knowledge` | 扩充的课堂演示资料，可打开 TXT 阅读 |
 | `backend/src/main/resources/db/migration` | 数据库版本迁移 |
-| `backend/src/test` | 单元和集成测试源码 |
+| `backend/src/test` | 单元和集成测试 |
 | `frontend/src` | Vue 页面、组件、路由和 API 调用 |
 
-后端采用分模块单体，业务在服务层组织事务，通过 Spring JDBC 执行参数化 SQL；关键词与向量索引统一使用 Lucene。持久任务由单实例后台工作器处理。文件和索引存放在 `RAG_DATA_DIR`，应与关系数据库一起备份。支持 PDF、DOCX、TXT，PDF 需要包含可读取文字，TXT 使用 UTF-8 编码；单文件上限 50 MB。当前资料来源定位到章节/片段，文本版本比较采用并排查看。
+后端采用分模块单体，服务层组织事务，Spring JDBC 执行参数化 SQL。后台工作器处理索引任务，Lucene 保存关键词与向量索引。文件和索引存放在 `RAG_DATA_DIR`，应与对应的关系数据库一起备份。
 
-上传处理成功后需管理员发布，普通用户只检索开放知识库的当前有效版本。修订失败保留旧版本；历史回答保留当时引用快照。账号停用和退出登录会使相应服务端会话失效，后台接口单独校验角色与知识库管理范围。
+用户提问只检索所选开放知识库的当前有效版本。修订失败时原发布版继续服务，历史回答保留当时的引用快照。管理员可并排查看版本正文。账号停用和退出登录会使相应服务端会话失效，后台接口校验角色与知识库管理范围。

@@ -1,31 +1,64 @@
 package com.ragsystem12.common;
 
 import com.ragsystem12.rag.SearchIndexService;
+import com.ragsystem12.knowledge.TextChunker;
+import com.ragsystem12.settings.ModelSettingsService;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 
-/** First-run teaching dataset. Never overwrites an existing database. */
+/** Install the starter material once and extend existing teaching databases in place. */
 @Component
 @ConditionalOnProperty(name = "rag.seed", havingValue = "true")
 public class DemoDataInitializer implements ApplicationRunner {
+    private static final String SUPPLEMENT = "demo.knowledge.supplement.1";
+    private record Lesson(String filename, String title, String topic) {}
+    private record Course(String originalOpening, List<Lesson> lessons) {}
+    private static final List<Course> COURSES = List.of(
+            new Course("# ArrayList 与 LinkedList", List.of(
+                    new Lesson("java-collections.txt", "Java 集合选型与顺序去重", "集合选型"),
+                    new Lesson("java-executors.txt", "Java 线程池与任务取消", "并发编程"))),
+            new Course("# 事务的 ACID 特性", List.of(
+                    new Lesson("mysql-indexes.txt", "MySQL 联合索引与执行计划", "索引优化"),
+                    new Lesson("mysql-transactions.txt", "MySQL 库存扣减与事务重试", "并发事务"))),
+            new Course("# RAG 是什么", List.of(
+                    new Lesson("rag-chunking.txt", "RAG 文档切分与证据边界", "文档切分"),
+                    new Lesson("rag-evaluation.txt", "RAG 检索评测与引用核验", "检索评测"))));
+
     private final Db db;
     private final PasswordEncoder passwords;
     private final SearchIndexService index;
+    private final TextChunker chunker;
+    private final ModelSettingsService settings;
 
-    public DemoDataInitializer(Db db, PasswordEncoder passwords, SearchIndexService index) {
+    public DemoDataInitializer(Db db, PasswordEncoder passwords, SearchIndexService index,
+                               TextChunker chunker, ModelSettingsService settings) {
         this.db = db;
         this.passwords = passwords;
         this.index = index;
+        this.chunker = chunker;
+        this.settings = settings;
     }
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (db.count("SELECT COUNT(*) FROM app_user") != 0) return;
+        if (db.count("SELECT COUNT(*) FROM system_setting WHERE setting_key=?", SUPPLEMENT) != 0) return;
+        if (db.count("SELECT COUNT(*) FROM app_user") == 0) createStarterData();
+        installSupplement();
+        db.update("INSERT INTO system_setting(setting_key,setting_value) VALUES (?,'installed')", SUPPLEMENT);
+    }
+
+    private void createStarterData() {
         user("student", "Student@123", "同学", "USER");
         long admin = user("admin", "Admin@123", "知识管理员", "ADMIN");
         user("root", "Root@123", "超级管理员", "SUPER_ADMIN");
@@ -70,6 +103,33 @@ public class DemoDataInitializer implements ApplicationRunner {
                 """);
     }
 
+    private void installSupplement() {
+        for (Course course : COURSES) {
+            // Identify legacy seed data even after an administrator renames the base or document.
+            var base = db.optional("""
+                    SELECT k.id,k.owner_id FROM knowledge_base k
+                    JOIN document d ON d.knowledge_base_id=k.id
+                    JOIN document_version v ON v.document_id=d.id
+                    JOIN app_user u ON v.created_by=u.id
+                    WHERE u.username='admin' AND v.version_no=1 AND v.change_note='初始教学资料'
+                      AND v.content LIKE ? ORDER BY d.id LIMIT 1
+                    """, course.originalOpening() + "%");
+            if (base.isEmpty()) continue;
+            long baseId = ((Number) base.get().get("id")).longValue();
+            long owner = ((Number) base.get().get("ownerId")).longValue();
+            for (Lesson lesson : course.lessons()) {
+                if (db.count("SELECT COUNT(*) FROM document WHERE knowledge_base_id=? AND title=?",
+                        baseId, lesson.title()) > 0) continue;
+                var resource = new ClassPathResource("demo/knowledge/" + lesson.filename());
+                try {
+                    document(baseId, owner, lesson.title(), lesson.topic(), resource.getContentAsString(StandardCharsets.UTF_8));
+                } catch (IOException exception) {
+                    throw new UncheckedIOException("读取教学资料失败：" + lesson.filename(), exception);
+                }
+            }
+        }
+    }
+
     private long user(String username, String password, String displayName, String role) {
         return db.insert("INSERT INTO app_user(username,password_hash,display_name,role) VALUES (?,?,?,?)",
                 username, passwords.encode(password), displayName, role);
@@ -80,21 +140,25 @@ public class DemoDataInitializer implements ApplicationRunner {
     }
 
     private void document(long baseId, long owner, String title, String tag, String content) {
-        long category = db.insert("INSERT INTO category(knowledge_base_id,name) VALUES (?,?)", baseId, tag);
-        db.insert("INSERT INTO tag(knowledge_base_id,name) VALUES (?,?)", baseId, tag);
+        long category = db.optional("SELECT id FROM category WHERE knowledge_base_id=? AND name=? AND parent_id IS NULL ORDER BY id LIMIT 1", baseId, tag)
+                .map(row -> ((Number) row.get("id")).longValue())
+                .orElseGet(() -> db.insert("INSERT INTO category(knowledge_base_id,name) VALUES (?,?)", baseId, tag));
+        if (db.count("SELECT COUNT(*) FROM tag WHERE knowledge_base_id=? AND name=?", baseId, tag) == 0) {
+            db.insert("INSERT INTO tag(knowledge_base_id,name) VALUES (?,?)", baseId, tag);
+        }
         long document = db.insert("INSERT INTO document(knowledge_base_id,title,category_id,tags,created_by) VALUES (?,?,?,?,?)",
                 baseId, title, category, "[\"" + tag + "\"]", owner);
         long version = db.insert("INSERT INTO document_version(document_id,version_no,content,change_note,created_by) VALUES (?,1,?,'初始教学资料',?)",
                 document, content, owner);
-        String[] sections = content.strip().split("\\n\\s*\\n");
-        for (int i = 0; i < sections.length; i++) {
-            String heading = sections[i].split("\\n", 2)[0].replaceFirst("^#+\\s*", "");
+        Map<String, Object> configuration = settings.current();
+        var pieces = chunker.split(content, (int) configuration.get("chunkSize"), (int) configuration.get("chunkOverlap"));
+        for (var piece : pieces) {
             db.insert("INSERT INTO chunk(version_id,ordinal_no,heading,content,position_label) VALUES (?,?,?,?,?)",
-                    version, i + 1, heading, sections[i].strip(), "片段 " + (i + 1) + " · " + heading);
+                    version, piece.ordinal(), piece.heading(), piece.content(), piece.positionLabel());
         }
-        String mode = index.indexVersion(version);
+        String mode = index.indexKeywordVersion(version);
         db.update("UPDATE document_version SET status='PUBLISHED',index_mode=?,published_at=CURRENT_TIMESTAMP WHERE id=?", mode, version);
         db.update("UPDATE document SET current_version_id=? WHERE id=?", version, document);
-        db.insert("INSERT INTO index_task(version_id,status,chunk_count,started_at,completed_at) VALUES (?,'SUCCESS',?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", version, sections.length);
+        db.insert("INSERT INTO index_task(version_id,status,chunk_count,started_at,completed_at) VALUES (?,'SUCCESS',?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", version, pieces.size());
     }
 }

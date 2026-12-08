@@ -70,6 +70,15 @@ public class SearchIndexService {
 
     /** Build all passages before replacing the old version, preserving the index on failure. */
     public String indexVersion(long versionId) {
+        return indexVersion(versionId, model.embeddingConfigured());
+    }
+
+    /** Bundled teaching material should be available at startup without calling a model provider. */
+    public String indexKeywordVersion(long versionId) {
+        return indexVersion(versionId, false);
+    }
+
+    private String indexVersion(long versionId, boolean useVectors) {
         List<Map<String, Object>> chunks = db.list("""
                 SELECT c.id, c.content, c.heading, v.document_id, d.knowledge_base_id
                 FROM chunk c JOIN document_version v ON v.id = c.version_id
@@ -78,7 +87,6 @@ public class SearchIndexService {
         if (chunks.isEmpty()) {
             throw new ModelServiceException("文档没有可索引的文本片段");
         }
-        boolean useVectors = model.embeddingConfigured();
         String embeddingModel = useVectors ? model.embeddingModel() : "";
         int dimensions = useVectors ? model.embeddingDimensions() : 0;
         List<String> texts = chunks.stream().map(row -> row.get("content").toString()).toList();
