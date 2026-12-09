@@ -24,7 +24,7 @@ async function submit() {
         displayName: form.displayName.trim(),
       });
     await auth.login(form.username.trim(), form.password);
-    await router.replace(auth.isAdmin.value ? '/admin/overview' : '/chat');
+    await router.replace('/');
   } catch (error) {
     report(error);
   } finally {

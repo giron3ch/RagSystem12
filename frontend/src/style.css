@@ -111,18 +111,23 @@ button {
   font-size: 15px;
   letter-spacing: 0;
 }
-.nav-caption {
-  font-size: 10px;
-  color: #a5aec0;
-  letter-spacing: 1.5px;
-  margin: 42px 14px 12px;
-}
-.side-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
+.navigation-groups {
+  margin: 24px 0 12px;
   overflow: auto;
   min-height: 0;
+}
+.side-nav + .side-nav {
+  margin-top: 17px;
+}
+.nav-caption {
+  font-size: 11px;
+  color: #687788;
+  letter-spacing: 1px;
+  margin: 0 14px 6px;
+}
+.side-nav {
+  display: grid;
+  gap: 4px;
 }
 .side-nav > a {
   display: flex;
@@ -1930,12 +1935,16 @@ button {
   .side-nav > a > span,
   .account-text,
   .account-card > svg,
-  .logout-button {
+  .logout-button > span {
     display: none;
   }
-  .side-nav {
-    margin-top: 35px;
-    gap: 12px;
+  .navigation-groups {
+    margin-top: 25px;
+  }
+  .side-nav + .side-nav {
+    margin-top: 8px;
+    border-top: 1px solid #eff1f6;
+    padding-top: 8px;
   }
   .side-nav > a {
     justify-content: center;

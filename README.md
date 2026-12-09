@@ -4,7 +4,7 @@
 
 ## 组员只想看功能（Windows）
 
-1. 安装 **JDK 21**，下载并完整解压 [课堂演示包 RagSystem12-demo.zip](https://github.com/giron3ch/RagSystem12/releases/download/classroom-demo-1/RagSystem12-demo.zip)。演示包已经把 Vue 页面和 Java 后端打包好了。
+1. 安装 **JDK 21**，下载并完整解压[最新版课堂演示包 RagSystem12-demo.zip](https://github.com/giron3ch/RagSystem12/releases/latest/download/RagSystem12-demo.zip)。演示包已经把 Vue 页面和 Java 后端打包好了。
 2. 打开能看到 `start.ps1` 和 `release` 的文件夹，在资源管理器地址栏输入 `powershell` 并回车。运行下面的命令，等首次启动完成，打开[本机演示页面](http://127.0.0.1:8088)。
 
    ```powershell
@@ -46,6 +46,18 @@
 | 提问、看引用、收藏和反馈 | `student` | `Student@123` |
 | 上传文档、查看切分结果、发布版本和处理反馈 | `admin` | `Admin@123` |
 | 管理管理员、查看模型配置和操作日志 | `root` | `Root@123` |
+
+### 用三个账号看两个工作区
+
+`student` 登录后进入问答前台，可以选库提问、查看引用、管理自己的会话和提交纠错。`admin` 和 `root` 登录后进入同一个[管理员后台](http://127.0.0.1:8088/admin)。两人看到的菜单和数据范围由登录账号决定。
+
+| 演示场景 | 普通管理员 `admin` | 超级管理员 `root` |
+| --- | --- | --- |
+| 知识维护、索引任务、纠错和统计 | 管理自己负责的知识库 | 管理全部知识库 |
+| 账号管理 | 查看普通用户、调整账号状态 | 同时可管理管理员账号和知识库授权 |
+| 模型配置、操作日志 | 由超级管理员维护 | 查看和维护模型配置、审计后台操作 |
+
+课堂演示时，可以先用 `admin` 打开统计页，对照每个库的当前文档数、有效片段数，以及近 7 天或 30 天的选用次数和引用次数。再退出登录，换 `root` 进入同一后台，打开管理员账号和操作日志，展示两种管理权限的区别。
 
 ## 路线 A · 文档切分、关键词检索和引用（零密钥）
 
@@ -149,20 +161,21 @@ cd backend
 mvn -B -ntp -s ../scripts/maven-settings.xml -gs ../scripts/maven-settings.xml test
 ```
 
-## 代码位置
+## 七个业务模块对应哪些代码
 
-| 目录 | 内容 |
-| --- | --- |
-| `backend/src/main/java/com/ragsystem12/auth` | 登录会话、密码与角色权限 |
-| `backend/src/main/java/com/ragsystem12/knowledge` | 上传、解析、分块、异步索引任务、版本发布 |
-| `backend/src/main/java/com/ragsystem12/rag` | Lucene 中文关键词、向量检索、RRF 排名融合与模型接口 |
-| `backend/src/main/java/com/ragsystem12/chat` | 会话、上下文、回答、来源与收藏 |
-| `backend/src/main/java/com/ragsystem12/feedback` | 反馈审核与纠错状态流转 |
-| `backend/src/main/java/com/ragsystem12/admin` | 账号、统计、日志与系统管理 |
-| `backend/src/main/resources/demo/knowledge` | 扩充的课堂演示资料，可打开 TXT 阅读 |
-| `backend/src/main/resources/db/migration` | 数据库版本迁移 |
-| `backend/src/test` | 单元和集成测试 |
-| `frontend/src` | Vue 页面、组件、路由和 API 调用 |
+前端页面在 `frontend/src/views`，Java 包在 `backend/src/main/java/com/ragsystem12`。下表与设计目录 3.4、测试目录第 4 章的顺序一致。
+
+| 业务模块 | Vue 页面 | Java 实现入口 |
+| --- | --- | --- |
+| 1. 用户与权限管理 | `LoginView.vue`，公共路由守卫在 `frontend/src/router.ts` | `auth/AuthController`、`SessionService`、`CurrentUser` |
+| 2. 知识库管理 | `KnowledgeView.vue` | `knowledge/KnowledgeService` 管理文档与版本，`IndexTaskProcessor` 调度解析和建索引 |
+| 3. RAG 智能问答 | `ChatView.vue` | `chat/ChatService` 组织提问与回答，`rag/SearchIndexService` 检索，`OpenAiCompatibleClient` 调用模型 |
+| 4. 个人中心与会话管理 | `ProfileView.vue`、`ChatView.vue` 的会话列表、`FavoritesView.vue` | `auth/AuthController` 维护个人资料，`chat/ChatService` 维护会话和收藏 |
+| 5. 答案反馈与知识纠错 | `FeedbackView.vue` | `feedback/FeedbackService` 校验归属、流转审核状态并保存处理记录 |
+| 6. 数据统计与可视化分析 | `OverviewView.vue` | `admin/StatisticsController` 按管理员的可见范围汇总问答与知识库指标 |
+| 7. 后台系统管理 | `UsersView.vue`、`TasksView.vue`、`SettingsView.vue`、`LogsView.vue` | `admin/AdminController` 管理账号、日志与异常，`settings/ModelSettingsService` 管理模型参数，`knowledge` 包提供索引任务接口 |
+
+教学资料位于 `backend/src/main/resources/demo/knowledge`，数据库迁移位于 `backend/src/main/resources/db/migration`，单元和集成测试位于 `backend/src/test`。
 
 后端采用分模块单体，服务层组织事务，Spring JDBC 执行参数化 SQL。后台工作器处理索引任务，Lucene 保存关键词与向量索引。文件和索引存放在 `RAG_DATA_DIR`，应与对应的关系数据库一起备份。
 

@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 @Controller
 public class FrontendController {
     @GetMapping({"/", "/login", "/chat", "/knowledge", "/favorites", "/feedback", "/profile", "/403",
-            "/admin/overview", "/admin/knowledge", "/admin/feedback", "/admin/tasks", "/admin/users",
+            "/admin", "/admin/overview", "/admin/knowledge", "/admin/feedback", "/admin/tasks", "/admin/users",
             "/admin/settings", "/admin/logs"})
     public String index() { return "forward:/index.html"; }
 }

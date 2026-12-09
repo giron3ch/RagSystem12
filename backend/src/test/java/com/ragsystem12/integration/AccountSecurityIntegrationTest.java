@@ -14,9 +14,14 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.sql.Date;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -82,6 +87,18 @@ class AccountSecurityIntegrationTest {
                 .andExpect(status().isForbidden());
         mvc.perform(auth(get("/api/admin/settings"), superToken)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.chatKey").doesNotExist()).andExpect(jsonPath("$.embeddingKey").doesNotExist());
+    }
+
+    @Test
+    void sharedAccountDirectoryReturnsOnlyRolesVisibleToEachAdministrator() throws Exception {
+        mvc.perform(auth(get("/api/admin/users").param("query", "reader"), adminToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[?(@.username == 'reader')]").isNotEmpty());
+        mvc.perform(auth(get("/api/admin/users").param("query", "manager"), adminToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        mvc.perform(auth(get("/api/admin/users").param("query", "manager"), superToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[?(@.username == 'manager' && @.role == 'ADMIN')]").isNotEmpty());
+        mvc.perform(auth(get("/api/admin/users").param("query", "owner"), superToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[?(@.username == 'owner' && @.role == 'SUPER_ADMIN')]").isNotEmpty());
     }
 
     @Test
@@ -153,6 +170,47 @@ class AccountSecurityIntegrationTest {
                 .andExpect(jsonPath("$.totalQuestions").value(3)).andExpect(jsonPath("$.sourceOnlyCount").value(1))
                 .andExpect(jsonPath("$.successCount").value(1)).andExpect(jsonPath("$.insufficientCount").value(1))
                 .andExpect(jsonPath("$.performance.p95Ms").value(120));
+    }
+
+    @Test
+    @Transactional
+    void knowledgeUsageReportsCurrentChunksAndHistoricalCitationsWithinManagedBases() throws Exception {
+        long admin = db.count("SELECT id FROM app_user WHERE username='manager'");
+        long root = db.count("SELECT id FROM app_user WHERE username='owner'");
+        long base = db.insert("INSERT INTO knowledge_base(name,owner_id) VALUES ('用例资料',?)", admin);
+        long other = db.insert("INSERT INTO knowledge_base(name,owner_id) VALUES ('其他资料',?)", root);
+        long document = db.insert("INSERT INTO document(knowledge_base_id,title,created_by) VALUES (?,'讲义',?)", base, admin);
+        long previous = db.insert("INSERT INTO document_version(document_id,version_no,content,status,created_by) VALUES (?,1,'初稿','ARCHIVED',?)", document, admin);
+        long current = db.insert("INSERT INTO document_version(document_id,version_no,content,status,created_by) VALUES (?,2,'定稿','PUBLISHED',?)", document, admin);
+        long oldChunk = db.insert("INSERT INTO chunk(version_id,ordinal_no,content) VALUES (?,1,'初稿')", previous);
+        db.update("INSERT INTO chunk(version_id,ordinal_no,content) VALUES (?,1,'甲'), (?,2,'乙')", current, current);
+        db.update("UPDATE document SET current_version_id=? WHERE id=?", current, document);
+        long conversation = db.insert("INSERT INTO conversation(user_id,title) VALUES (?,'核对依据')", admin);
+        LocalDate today = LocalDate.now();
+        for (LocalDate date : List.of(today, today.minusDays(10))) {
+            long answer = db.insert("INSERT INTO chat_message(conversation_id,role,content,status,knowledge_base_ids,created_at) VALUES (?,'ASSISTANT','引用初稿','SOURCE_ONLY',?,?)",
+                    conversation, "[" + base + "]", Date.valueOf(date));
+            db.insert("INSERT INTO citation(message_id,chunk_id,document_id,version_id,label,title,version_no,content,score) VALUES (?,?,?,?,1,'讲义',1,'初稿',1)",
+                    answer, oldChunk, document, previous);
+        }
+        String response = mvc.perform(auth(get("/api/admin/stats").param("days","7"), adminToken)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        var rows = json.readTree(response).get("knowledgeUsage");
+        var row = rows.findParents("id").stream().filter(item -> item.get("id").asLong() == base).findFirst().orElseThrow();
+        assertThat(row.get("documentCount").asLong()).isEqualTo(1);
+        assertThat(row.get("chunkCount").asLong()).isEqualTo(2);
+        assertThat(row.get("total").asLong()).isEqualTo(1);
+        assertThat(row.get("citationCount").asLong()).isEqualTo(1);
+        assertThat(rows.findValues("id")).noneMatch(id -> id.asLong() == other);
+
+        db.update("UPDATE knowledge_base SET enabled=FALSE WHERE id=?", base);
+        String rootResponse = mvc.perform(auth(get("/api/admin/stats").param("days","30"), superToken))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        var rootRows = json.readTree(rootResponse).get("knowledgeUsage");
+        assertThat(rootRows.findValues("id")).anyMatch(id -> id.asLong() == other);
+        var disabled = rootRows.findParents("id").stream().filter(item -> item.get("id").asLong() == base).findFirst().orElseThrow();
+        assertThat(disabled.get("chunkCount").asLong()).isZero();
+        assertThat(disabled.get("citationCount").asLong()).isEqualTo(2);
     }
 
     private long account(String username, String role) {

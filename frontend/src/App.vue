@@ -22,13 +22,34 @@ import { report } from './utils';
 const route = useRoute();
 const router = useRouter();
 const publicPage = computed(() => route.meta.public);
-const links = computed(() =>
-  auth.isAdmin.value
-    ? [
+const chatLink = { to: '/chat', text: '智能问答', icon: MessageSquare };
+const favoritesLink = { to: '/favorites', text: '我的收藏', icon: Bookmark };
+const navigation = computed(() => {
+  if (!auth.isAdmin.value)
+    return [
+      {
+        label: '个人空间',
+        links: [
+          chatLink,
+          { to: '/knowledge', text: '知识库', icon: BookOpen },
+          favoritesLink,
+          { to: '/feedback', text: '我的反馈', icon: MessageCircle },
+        ],
+      },
+    ];
+  return [
+    {
+      label: '业务管理',
+      links: [
         { to: '/admin/overview', text: '数据总览', icon: LayoutDashboard },
         { to: '/admin/knowledge', text: '知识管理', icon: Files },
         { to: '/admin/feedback', text: '反馈纠错', icon: MessageCircle },
-        { to: '/admin/tasks', text: '索引任务', icon: ListChecks },
+      ],
+    },
+    {
+      label: '系统管理',
+      links: [
+        { to: '/admin/tasks', text: '任务与异常', icon: ListChecks },
         { to: '/admin/users', text: '账号管理', icon: Users },
         ...(auth.isSuperAdmin.value
           ? [
@@ -36,16 +57,11 @@ const links = computed(() =>
               { to: '/admin/logs', text: '操作日志', icon: ScrollText },
             ]
           : []),
-        { to: '/chat', text: '智能问答', icon: MessageSquare },
-        { to: '/favorites', text: '我的收藏', icon: Bookmark },
-      ]
-    : [
-        { to: '/chat', text: '智能问答', icon: MessageSquare },
-        { to: '/knowledge', text: '知识库', icon: BookOpen },
-        { to: '/favorites', text: '我的收藏', icon: Bookmark },
-        { to: '/feedback', text: '我的反馈', icon: MessageCircle },
       ],
-);
+    },
+    { label: '个人空间', links: [chatLink, favoritesLink] },
+  ];
+});
 
 async function logout() {
   try {
@@ -65,15 +81,28 @@ async function logout() {
         <span class="brand-icon"><Layers3 :size="21" /></span>
         <span class="brand-label">智能问答管理系统</span>
       </RouterLink>
-      <div class="nav-caption">{{ auth.isAdmin.value ? '工作空间' : '个人空间' }}</div>
-      <nav class="side-nav" aria-label="主导航">
-        <RouterLink v-for="link in links" :key="link.to" :to="link.to">
-          <component :is="link.icon" :size="18" />
-          <span>{{ link.text }}</span>
-        </RouterLink>
-      </nav>
+      <div class="navigation-groups">
+        <nav
+          v-for="group in navigation"
+          :key="group.label"
+          class="side-nav"
+          :aria-label="group.label"
+        >
+          <div class="nav-caption">{{ group.label }}</div>
+          <RouterLink
+            v-for="link in group.links"
+            :key="link.to"
+            :to="link.to"
+            :title="link.text"
+            :aria-label="link.text"
+          >
+            <component :is="link.icon" :size="18" />
+            <span>{{ link.text }}</span>
+          </RouterLink>
+        </nav>
+      </div>
       <div class="sidebar-bottom">
-        <RouterLink to="/profile" class="account-card">
+        <RouterLink to="/profile" class="account-card" aria-label="个人资料">
           <span class="avatar">{{ auth.user.value?.displayName?.slice(0, 1) || 'U' }}</span>
           <span class="account-text">
             <strong>{{ auth.user.value?.displayName }}</strong>
@@ -81,16 +110,16 @@ async function logout() {
           </span>
           <UserRound :size="16" />
         </RouterLink>
-        <button class="logout-button" @click="logout">
+        <button class="logout-button" aria-label="退出登录" title="退出登录" @click="logout">
           <LogOut :size="16" />
-          退出登录
+          <span>退出登录</span>
         </button>
       </div>
     </aside>
     <div class="workspace">
       <header class="topbar">
         <div>
-          <span class="breadcrumb">工作空间</span>
+          <span class="breadcrumb">{{ route.meta.admin ? '管理员后台' : '个人空间' }}</span>
           <span class="breadcrumb-divider">/</span>
           <strong>{{ route.meta.title }}</strong>
         </div>

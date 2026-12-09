@@ -18,14 +18,17 @@ import ChartPanel from '../components/ChartPanel.vue';
 const data = ref<Statistics | null>(null);
 const days = ref(7);
 const loading = ref(false);
+let latestRequest = 0;
 async function load() {
+  const request = ++latestRequest;
   loading.value = true;
   try {
-    data.value = await api<Statistics>(`/admin/stats?days=${days.value}`);
+    const result = await api<Statistics>(`/admin/stats?days=${days.value}`);
+    if (request === latestRequest) data.value = result;
   } catch (error) {
-    report(error);
+    if (request === latestRequest) report(error);
   } finally {
-    loading.value = false;
+    if (request === latestRequest) loading.value = false;
   }
 }
 watch(days, load);
@@ -96,7 +99,7 @@ const trend = computed<EChartsOption>(() => ({
   ],
 }));
 const answers = computed<EChartsOption>(() => ({
-  color: ['#4263e9', '#91a4f5', '#e9b45e', '#e8737e'],
+  color: ['#4263e9', '#91a4f5', '#e9b45e', '#e8737e', '#8b95a4'],
   tooltip: { trigger: 'item' },
   legend: { bottom: 0, icon: 'circle', itemWidth: 8, textStyle: { color: '#78859a' } },
   series: [
@@ -111,6 +114,7 @@ const answers = computed<EChartsOption>(() => ({
         { name: '参考原文', value: data.value?.sourceOnlyCount || 0 },
         { name: '资料不足', value: data.value?.insufficientCount || 0 },
         { name: '调用失败', value: data.value?.errorCount || 0 },
+        { name: '已停止', value: data.value?.cancelledCount || 0 },
       ],
     },
   ],
@@ -209,8 +213,8 @@ const feedbackTotal = computed(
       </section>
       <section class="panel">
         <div class="panel-heading">
-          <h2>知识库使用</h2>
-          <span class="muted">选用次数</span>
+          <h2>知识库使用排行</h2>
+          <span class="muted">近 {{ days }} 天 · 前 7 个</span>
         </div>
         <ChartPanel :option="usage" />
       </section>
@@ -253,6 +257,18 @@ const feedbackTotal = computed(
         </div>
       </section>
     </div>
+    <section class="panel">
+      <div class="panel-heading">
+        <h2>知识库统计</h2>
+      </div>
+      <el-table :data="data?.knowledgeUsage ?? []" row-key="id" empty-text="暂无可统计的知识库">
+        <el-table-column prop="name" label="知识库" min-width="150" />
+        <el-table-column prop="documentCount" label="当前文档" min-width="110" sortable />
+        <el-table-column prop="chunkCount" label="有效片段" min-width="110" sortable />
+        <el-table-column prop="total" :label="`近 ${days} 天选用`" min-width="140" sortable />
+        <el-table-column prop="citationCount" :label="`近 ${days} 天引用`" min-width="140" sortable />
+      </el-table>
+    </section>
     <div class="performance-strip">
       <Clock3 :size="20" />
       <span>响应耗时</span>

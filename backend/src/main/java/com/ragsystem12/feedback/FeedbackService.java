@@ -1,5 +1,8 @@
 package com.ragsystem12.feedback;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectReader;
 import com.ragsystem12.auth.Actor;
 import com.ragsystem12.common.ApiException;
 import com.ragsystem12.common.AuditService;
@@ -10,35 +13,49 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class FeedbackService {
     private final Db db;
     private final AuditService audit;
+    private final ObjectReader scopes;
+    private static final String UNCITED_SCOPE = """
+            CASE WHEN NOT EXISTS (SELECT 1 FROM citation c WHERE c.message_id=f.message_id)
+                 THEN m.knowledge_base_ids END AS uncited_scope
+            """;
     private static final Map<String, Set<String>> TRANSITIONS = Map.of(
             "PENDING", Set.of("ACCEPTED", "REJECTED"),
             "ACCEPTED", Set.of("PROCESSING"),
             "PROCESSING", Set.of("VERIFYING"),
             "VERIFYING", Set.of("PROCESSING", "COMPLETED"));
 
-    public FeedbackService(Db db, AuditService audit) { this.db = db; this.audit = audit; }
+    public FeedbackService(Db db, AuditService audit, ObjectMapper json) {
+        this.db = db;
+        this.audit = audit;
+        this.scopes = json.readerForListOf(Long.class);
+    }
 
     public List<Map<String, Object>> list(Actor actor) {
-        String predicate = visibility(actor);
-        return db.list("""
-                SELECT f.*,u.display_name,d.title AS document_title,m.content AS answer_content
+        var items = db.list("SELECT f.*,u.display_name,d.title AS document_title,m.content AS answer_content," + UNCITED_SCOPE + """
                 FROM feedback f JOIN app_user u ON u.id=f.user_id
                 JOIN chat_message m ON m.id=f.message_id LEFT JOIN document d ON d.id=f.document_id
                 WHERE
-                """ + predicate + " ORDER BY f.id DESC");
+                """ + visibility(actor) + " ORDER BY f.id DESC");
+        filterUncited(items, actor);
+        return items;
     }
 
     public Map<String, Object> detail(long id, Actor actor) {
-        var item = db.one("SELECT f.* FROM feedback f WHERE f.id=? AND " + visibility(actor), id);
+        var item = findVisible(id, actor, false);
+        return withDetails(item);
+    }
+
+    private Map<String, Object> withDetails(Map<String, Object> item) {
         item.put("events", db.list("""
                 SELECT e.*,u.display_name FROM feedback_event e JOIN app_user u ON u.id=e.actor_id
                 WHERE e.feedback_id=? ORDER BY e.id
-                """, id));
+                """, item.get("id")));
         var answer = db.one("SELECT id,conversation_id,content,status,request_id FROM chat_message WHERE id=?", item.get("messageId"));
         item.put("answer", answer);
         item.put("answerContent", answer.get("content"));
@@ -60,13 +77,14 @@ public class FeedbackService {
                 actor.id(), messageId, category, description, documentId);
         db.insert("INSERT INTO feedback_event(feedback_id,actor_id,action,note) VALUES (?,?,'PENDING',?)",
                 id, actor.id(), description);
-        return detail(id, actor);
+        // Submission is a personal action even when the author also manages other knowledge bases.
+        return withDetails(db.one("SELECT * FROM feedback WHERE id=? AND user_id=?", id, actor.id()));
     }
 
     @Transactional
     public Map<String, Object> advance(long id, Actor actor, String status, String note, Long documentId, Long versionId) {
         if (!actor.isAdmin()) throw ApiException.forbidden();
-        var feedback = db.one("SELECT f.* FROM feedback f WHERE f.id=? AND " + visibility(actor) + " FOR UPDATE", id);
+        var feedback = findVisible(id, actor, true);
         String previous = feedback.get("status").toString();
         if (!TRANSITIONS.getOrDefault(previous, Set.of()).contains(status)) throw ApiException.conflict("当前状态不能执行此操作");
         if (Set.of("REJECTED", "VERIFYING", "COMPLETED").contains(status) && (note == null || note.isBlank())) {
@@ -99,6 +117,34 @@ public class FeedbackService {
                 id, actor.id(), status, note == null ? "" : note);
         audit.record(actor.id(), "FEEDBACK_" + status, "feedback/" + id, note);
         return detail(id, actor);
+    }
+
+    private Map<String, Object> findVisible(long id, Actor actor, boolean forUpdate) {
+        var items = db.list("SELECT f.*," + UNCITED_SCOPE
+                + "FROM feedback f JOIN chat_message m ON m.id=f.message_id WHERE f.id=? AND "
+                + visibility(actor) + (forUpdate ? " FOR UPDATE" : ""), id);
+        filterUncited(items, actor);
+        return items.stream().findFirst().orElseThrow(() -> ApiException.notFound("记录不存在"));
+    }
+
+    private void filterUncited(List<Map<String, Object>> items, Actor actor) {
+        boolean checkScopes = actor.isAdmin() && !actor.isSuperAdmin()
+                && items.stream().anyMatch(item -> item.get("uncitedScope") != null);
+        Set<Long> managed = checkScopes ? db.list("""
+                SELECT k.id FROM knowledge_base k WHERE k.owner_id=? OR EXISTS (
+                    SELECT 1 FROM knowledge_member m WHERE m.knowledge_base_id=k.id AND m.user_id=?)
+                """, actor.id(), actor.id()).stream().map(row -> ((Number) row.get("id")).longValue())
+                .collect(Collectors.toSet()) : Set.of();
+        items.removeIf(item -> {
+            Object scope = item.remove("uncitedScope");
+            if (!checkScopes || scope == null) return false;
+            try {
+                List<Long> ids = scopes.readValue(scope.toString());
+                return ids == null || ids.isEmpty() || !managed.containsAll(ids);
+            } catch (JsonProcessingException invalidScope) {
+                return true;
+            }
+        });
     }
 
     private String visibility(Actor actor) {

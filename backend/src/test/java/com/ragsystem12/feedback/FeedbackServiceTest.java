@@ -1,5 +1,6 @@
 package com.ragsystem12.feedback;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ragsystem12.auth.Actor;
 import com.ragsystem12.common.ApiException;
 import com.ragsystem12.common.AuditService;
@@ -41,7 +42,7 @@ class FeedbackServiceTest {
                 + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
         new ResourceDatabasePopulator(new ClassPathResource("db/migration/V1__schema.sql")).execute(source);
         db = new Db(new JdbcTemplate(source));
-        feedback = new FeedbackService(db, new AuditService(db));
+        feedback = new FeedbackService(db, new AuditService(db), new ObjectMapper());
         alice = user("alice", "USER");
         bob = user("bob", "USER");
         librarian = user("librarian", "ADMIN");
@@ -111,6 +112,31 @@ class FeedbackServiceTest {
 
         db.update("INSERT INTO knowledge_member(knowledge_base_id,user_id) VALUES (?,?)", otherBase, librarian.id());
         assertThat(feedback.detail(id, librarian).get("id")).isEqualTo(id);
+    }
+
+    @Test
+    void uncitedFeedbackUsesTheAnswersSelectedKnowledgeBases() {
+        long uncited = db.insert("""
+                INSERT INTO chat_message(conversation_id,role,content,status,knowledge_base_ids)
+                VALUES (?,'ASSISTANT','缺少依据','INSUFFICIENT',?)
+                """, conversation, "[" + library + "," + otherBase + "]");
+        long id = id(feedback.submit(alice, uncited, "知识缺失", "请补充借阅说明"));
+
+        assertThat(feedback.detail(id, alice).get("status")).isEqualTo("PENDING");
+        assertThat(feedback.list(librarian)).isEmpty();
+        assertThatThrownBy(() -> feedback.detail(id, otherAdmin)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> feedback.advance(id, librarian, "ACCEPTED", "", null, null))
+                .isInstanceOf(ApiException.class);
+        assertThat(feedback.detail(id, superAdmin).get("status")).isEqualTo("PENDING");
+
+        db.update("INSERT INTO knowledge_member(knowledge_base_id,user_id) VALUES (?,?)", otherBase, librarian.id());
+        assertThat(feedback.list(librarian)).extracting(item -> item.get("id")).containsExactly(id);
+        assertThat(feedback.advance(id, librarian, "ACCEPTED", "", null, null).get("assignedTo")).isEqualTo(librarian.id());
+
+        // Older records without a recorded scope remain reviewable by the system-wide administrator.
+        db.update("UPDATE chat_message SET knowledge_base_ids='[]' WHERE id=?", uncited);
+        assertThat(feedback.list(librarian)).isEmpty();
+        assertThat(feedback.advance(id, superAdmin, "PROCESSING", "", null, null).get("status")).isEqualTo("PROCESSING");
     }
 
     @Test

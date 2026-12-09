@@ -10,7 +10,7 @@ import StatusBadge from '../components/StatusBadge.vue';
 const users = ref<User[]>([]);
 const bases = ref<KnowledgeBase[]>([]);
 const search = ref('');
-const role = ref('');
+const accountGroup = ref<'USER' | 'ADMIN'>('USER');
 const page = ref(1);
 const loading = ref(false);
 const saving = ref(false);
@@ -28,7 +28,7 @@ const form = reactive({
 const filtered = computed(() =>
   users.value.filter(
     (item) =>
-      (!role.value || item.role === role.value) &&
+      (accountGroup.value === 'USER' ? item.role === 'USER' : item.role !== 'USER') &&
       `${item.username} ${item.displayName}`.toLowerCase().includes(search.value.toLowerCase()),
   ),
 );
@@ -47,7 +47,7 @@ function edit(user?: User) {
   Object.assign(form, {
     username: user?.username || '',
     displayName: user?.displayName || '',
-    role: user?.role || 'USER',
+    role: user?.role || accountGroup.value,
     password: '',
     enabled: user?.enabled ?? true,
     disabledReason: user?.disabledReason || '',
@@ -75,7 +75,7 @@ async function save() {
         username: form.username.trim(),
         displayName: form.displayName.trim(),
         password: form.password,
-        role: form.role,
+        role: accountGroup.value,
       });
     await load();
     open.value = false;
@@ -124,6 +124,15 @@ onMounted(async () => {
       </el-button>
     </div>
     <section class="panel">
+      <el-tabs
+        v-if="auth.isSuperAdmin.value"
+        v-model="accountGroup"
+        class="panel-tabs"
+        @tab-change="page = 1"
+      >
+        <el-tab-pane label="普通用户账号" name="USER" />
+        <el-tab-pane label="管理员账号" name="ADMIN" />
+      </el-tabs>
       <div class="filter-bar">
         <el-input
           v-model="search"
@@ -134,17 +143,6 @@ onMounted(async () => {
         >
           <template #prefix><Search :size="16" /></template>
         </el-input>
-        <el-select
-          v-if="auth.isSuperAdmin.value"
-          v-model="role"
-          placeholder="全部角色"
-          clearable
-          @change="page = 1"
-        >
-          <el-option label="普通用户" value="USER" />
-          <el-option label="管理员" value="ADMIN" />
-          <el-option label="超级管理员" value="SUPER_ADMIN" />
-        </el-select>
         <button class="icon-button filter-refresh" aria-label="刷新账号" @click="load">
           <RefreshCw :size="17" />
         </button>
@@ -180,10 +178,10 @@ onMounted(async () => {
         <el-table-column label="创建时间" min-width="160">
           <template #default="{ row }">{{ dateTime(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="90">
+        <el-table-column label="操作" width="95">
           <template #default="{ row }">
             <el-button v-if="row.role !== 'SUPER_ADMIN'" link type="primary" @click="edit(row)">
-              编辑
+              {{ auth.isSuperAdmin.value ? '编辑' : '调整状态' }}
             </el-button>
             <span v-else class="muted">—</span>
           </template>
@@ -204,7 +202,11 @@ onMounted(async () => {
         />
       </div>
     </section>
-    <el-dialog v-model="open" :title="editingId ? '编辑账号' : '创建账号'" width="500px">
+    <el-dialog
+      v-model="open"
+      :title="!editingId ? '创建账号' : auth.isSuperAdmin.value ? '编辑账号' : '调整账号状态'"
+      width="500px"
+    >
       <el-form label-position="top">
         <el-form-item label="账号">
           <el-input
@@ -222,11 +224,7 @@ onMounted(async () => {
           />
         </el-form-item>
         <el-form-item label="角色">
-          <el-select v-model="form.role" :disabled="!!editingId">
-            <el-option label="普通用户" value="USER" />
-            <el-option v-if="auth.isSuperAdmin.value" label="管理员" value="ADMIN" />
-            <el-option v-if="form.role === 'SUPER_ADMIN'" label="超级管理员" value="SUPER_ADMIN" />
-          </el-select>
+          <span class="role-pill">{{ roleLabel(form.role) }}</span>
         </el-form-item>
         <el-form-item v-if="!editingId" label="初始密码">
           <el-input

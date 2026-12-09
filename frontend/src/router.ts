@@ -28,39 +28,46 @@ export const router = createRouter({
       meta: { title: '个人资料' },
     },
     {
-      path: '/admin/overview',
-      component: () => import('./views/OverviewView.vue'),
-      meta: { admin: true, title: '数据总览' },
-    },
-    {
-      path: '/admin/knowledge',
-      component: () => import('./views/KnowledgeView.vue'),
-      meta: { admin: true, title: '知识管理' },
-    },
-    {
-      path: '/admin/feedback',
-      component: () => import('./views/FeedbackView.vue'),
-      meta: { admin: true, title: '反馈纠错' },
-    },
-    {
-      path: '/admin/tasks',
-      component: () => import('./views/TasksView.vue'),
-      meta: { admin: true, title: '索引任务' },
-    },
-    {
-      path: '/admin/users',
-      component: () => import('./views/UsersView.vue'),
-      meta: { admin: true, title: '账号管理' },
-    },
-    {
-      path: '/admin/settings',
-      component: () => import('./views/SettingsView.vue'),
-      meta: { superAdmin: true, title: '模型配置' },
-    },
-    {
-      path: '/admin/logs',
-      component: () => import('./views/LogsView.vue'),
-      meta: { superAdmin: true, title: '操作日志' },
+      path: '/admin',
+      meta: { admin: true },
+      children: [
+        { path: '', redirect: '/admin/overview' },
+        {
+          path: 'overview',
+          component: () => import('./views/OverviewView.vue'),
+          meta: { title: '数据总览' },
+        },
+        {
+          path: 'knowledge',
+          component: () => import('./views/KnowledgeView.vue'),
+          meta: { title: '知识管理' },
+        },
+        {
+          path: 'feedback',
+          component: () => import('./views/FeedbackView.vue'),
+          meta: { title: '反馈纠错' },
+        },
+        {
+          path: 'tasks',
+          component: () => import('./views/TasksView.vue'),
+          meta: { title: '任务与异常' },
+        },
+        {
+          path: 'users',
+          component: () => import('./views/UsersView.vue'),
+          meta: { title: '账号管理' },
+        },
+        {
+          path: 'settings',
+          component: () => import('./views/SettingsView.vue'),
+          meta: { superAdmin: true, title: '模型配置' },
+        },
+        {
+          path: 'logs',
+          component: () => import('./views/LogsView.vue'),
+          meta: { superAdmin: true, title: '操作日志' },
+        },
+      ],
     },
     {
       path: '/403',
@@ -75,7 +82,7 @@ router.beforeEach(async (to) => {
   await auth.restore();
   if (!to.meta.public && !auth.user.value)
     return { path: '/login', query: { redirect: to.fullPath } };
-  if (to.path === '/') return auth.isAdmin.value ? '/admin/overview' : '/chat';
+  if (to.path === '/') return auth.isAdmin.value ? '/admin' : '/chat';
   if (to.path === '/login' && auth.user.value) return '/';
   if (to.meta.superAdmin && !auth.isSuperAdmin.value) return '/403';
   if (to.meta.admin && !auth.isAdmin.value) return '/403';

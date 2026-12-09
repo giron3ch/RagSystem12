@@ -185,12 +185,20 @@ export interface Statistics {
   insufficientCount: number;
   errorCount: number;
   sourceOnlyCount: number;
+  cancelledCount: number;
   userCount: number;
   documentCount: number;
   publishedCount: number;
   pendingFeedback: number;
   trend: { date: string; total: number }[];
-  knowledgeUsage: { name: string; total: number }[];
+  knowledgeUsage: {
+    id: number;
+    name: string;
+    total: number;
+    documentCount: number;
+    chunkCount: number;
+    citationCount: number;
+  }[];
   feedbackCounts: { status: string; total: number }[];
   performance: { averageMs: number; p95Ms: number };
 }
